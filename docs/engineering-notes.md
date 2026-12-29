@@ -74,7 +74,7 @@ on rather than crash (capture is still reachable from the UI button / `capture:n
 IPC). `globalShortcut.unregisterAll()` runs on `will-quit`. Clipboard is read with
 Electron's `clipboard.readText()` (X11 CLIPBOARD selection). The capture *logic* lives in
 `api.captureClipboard(root, readClipboard)` with the clipboard read **injected**, so it is
-unit-tested under plain Node without Electron; main passes `() => clipboard.readText()`.
+unit-tested under plain Node without Electron; main awaits the read, then passes `() => text`.
 The harness can't synthesize an OS key event, so it verifies the hotkey two ways:
 `globalShortcut.isRegistered(...)` (registration) and calling the same
 `captureFromClipboard()` the shortcut binds to (the handler). Wayland would need a
@@ -791,3 +791,16 @@ makes `createWindow(false)` start the app in the tray without showing a window.
   reports tail's exit code — it will read 0 through a failing probe. Use `PIPESTATUS[0]`, or do
   not pipe, whenever the exit code gates anything.
 
+## 19. Upgrading to Electron 44 (2026-12-29)
+
+- **`clipboard.readText()` / `writeText()` return Promises from Electron 44.** Un-awaited, a read
+  hands a Promise to code expecting a string. Every main-process call now awaits. Turning
+  clipboard-watch on reads the clipboard *before* setting the flag, so a poll landing mid-read
+  can't capture what was already there.
+- **`npm install` no longer downloads Electron** (since 42). It is fetched on first run, or with
+  `npx install-electron --no`.
+- **Two Node versions are involved.** `@electron/rebuild` 4 needs Node 22.12+, but
+  `better-sqlite3` must be built for the `node` that runs search (Node 20 here). Rebuild only the
+  terminal module, from `app/`: `npx electron-rebuild -f -o node-pty -v 44.13.3`.
+- **`npm test` fails on Node 24** with "Cannot find module …/test": `node --test test/` no longer
+  accepts a directory there. Run it under Node 20.

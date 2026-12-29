@@ -19,18 +19,18 @@
     "@xterm/xterm": "^6.0.0",
     "chokidar": "^5.0.0",
     "node-pty": "^1.1.0",
-    "nodemailer": "^9.0.3",
+    "nodemailer": "^10.6.11",
     "verqury-core": "*"
   },
   "devDependencies": {
-    "@electron/rebuild": "^3.7.2",
-    "electron": "^41.7.1",
-    "electron-builder": "^25.1.8"
+    "@electron/rebuild": "^4.2.1",
+    "electron": "^44.13.3",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.flawedworks.verqury",
     "productName": "Verqury",
-    "electronVersion": "41.7.1",
+    "electronVersion": "44.13.3",
     "directories": {
       "output": "dist",
       "buildResources": "renderer/assets"

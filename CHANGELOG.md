@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Updated the components Verqury ships with.** Electron moves from 41 to 44 and Nodemailer from
+  9 to 10, clearing every known advisory in the packages that ship with the app. The build tools
+  were updated too.
+
 ### Fixed
 - **A rejected Telegram connection no longer spins the CPU.** When the relay's connection was
   refused — a bad token, a rate limit, a second copy competing for the same messages — Verqury
