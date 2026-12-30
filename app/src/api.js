@@ -1,13 +1,8 @@
 // The app's data API — plain functions the Electron main process wires to IPC.
 // Deliberately Electron-free so it is testable under plain Node (ADR-0002).
 //
-// File reads/writes go through verqury-core's native-free 'files' surface,
-// loaded in-process. Search goes through a short-lived node subprocess running
-// the CLI, so better-sqlite3 is never loaded into Electron (ADR-0006). Which node
-// runs it is configurable (see configureNode): dev/tests use the system node;
-// the packaged app uses Electron's own embedded node (ADR-0008).
-import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
+// Everything runs in-process, search included: SQLite is built into Electron's Node,
+// so no native module or system `node` is involved (ADR-0018).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -78,18 +73,7 @@ import {
   TASK_ROUTES,
   TASK_STATUSES,
 } from 'verqury-core/files';
-
-const require = createRequire(import.meta.url);
-const CLI = require.resolve('verqury-core/cli');
-
-// How the search subprocess is launched. Default: the system `node` on PATH
-// (dev + tests). The packaged app calls configureNode() to run the CLI under
-// Electron's embedded node instead (ADR-0008).
-let nodeConfig = { bin: process.env.VERQURY_NODE || 'node', env: {} };
-
-export function configureNode(cfg) {
-  nodeConfig = { ...nodeConfig, ...cfg };
-}
+import { search, refreshIndex as coreRefreshIndex } from 'verqury-core/search';
 
 export function getRoot() {
   return resolveRoot();
@@ -481,26 +465,31 @@ export function captureClipboard(root, readClipboard) {
   return { ok: true, project, artifact };
 }
 
-function cli(root, args) {
-  return execFileSync(nodeConfig.bin, [CLI, ...args], {
-    env: { ...process.env, ...nodeConfig.env, VERQURY_DATA_ROOT: root },
-    encoding: 'utf8',
-  });
-}
+// Why the last index refresh failed, or null. Shown with the results, because a stale
+// index otherwise looks exactly like "nothing found".
+let indexProblem = null;
 
+// Returns { hits, problem }: `problem` is a message for the owner when search didn't work.
+// Failures used to come back as an empty list, which hid a dead search for a month.
 export function runSearch(root, query) {
-  if (!query || !query.trim()) return [];
+  if (!query || !query.trim()) return { hits: [], problem: null };
   try {
-    return JSON.parse(cli(root, ['search', query, '--json']) || '[]');
-  } catch {
-    return [];
+    return { hits: search(root, query), problem: indexProblem };
+  } catch (err) {
+    // SQLITE_ERROR (1) means FTS5 couldn't parse the query, e.g. a stray quote or hyphen.
+    const problem = err.errcode === 1
+      ? "Search couldn't read that. Try plain words, without punctuation."
+      : `Search isn't working (${err.message}). Your files are safe.`;
+    return { hits: [], problem };
   }
 }
 
 export function refreshIndex(root) {
   try {
-    cli(root, ['index', 'refresh']);
-  } catch {
+    coreRefreshIndex(root);
+    indexProblem = null;
+  } catch (err) {
     // The index is a rebuildable cache (ADR-0001); a failed refresh is non-fatal.
+    indexProblem = `Results may be out of date (${err.message}).`;
   }
 }

@@ -12,7 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   9 to 10, clearing every known advisory in the packages that ship with the app. The build tools
   were updated too.
 
+### Changed
+- **The `verqury` command line now needs Node 22.16 or later.** The desktop app does not.
+
 ### Fixed
+- **Search no longer depends on the Node version on your computer.** After a Node upgrade, search
+  in the installed app found nothing and gave no reason. It now uses the database built into
+  Verqury, catches up at startup on files changed while it was closed, and says so when a search
+  can't run.
 - **Saving Notifications settings no longer throws away what you typed.** The page had two Save
   buttons that each saved only their own half, then redrew the page: a new email app-password was
   discarded by "Save Telegram" while it said "Saved". Either button, or Enter, now saves

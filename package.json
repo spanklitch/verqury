@@ -4,6 +4,9 @@
   "private": true,
   "description": "Verqury — layer, not IDE. A low-friction desktop companion for AI-assisted product development.",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.16"
+  },
   "workspaces": [
     "core",
     "app"

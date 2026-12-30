@@ -10,7 +10,7 @@ The architecture *why* lives in [`adr/`](adr/); this file is the *how* and the *
 
 ## 1. Build & CI
 
-- Node 20 workspace: `core/` (verqury-core library + CLI) and `app/` (Electron shell).
+- Node 22.16+ workspace: `core/` (verqury-core library + CLI) and `app/` (Electron shell).
 - `npm test` runs workspace tests via `node --test` — no test framework dependency.
 - Version is hand-set in package.json until packaging lands (Phase 8).
 
@@ -38,16 +38,8 @@ repo anyway; this is defensive).
 
 ## 3. Electron shell & OS integration
 
-**No electron-rebuild — by design.** We sidestepped the native-module ABI problem
-entirely: Electron never loads `better-sqlite3`. See [ADR-0006](adr/0006-search-runs-out-of-process.md).
-Search shells out to the system `node` running the CLI. If you ever move sqlite
-in-process, *that* is when the `@electron/rebuild` dance returns.
-
-**Search subprocess must spawn the system `node`, not `process.execPath`.** Under
-Electron, `process.execPath` is the Electron binary; running it (even with
-`ELECTRON_RUN_AS_NODE=1`) uses Electron's Node ABI, which does not match the installed
-`better-sqlite3`. `app/src/api.js` spawns `node` (overridable via `$VERQURY_NODE`) so
-the ABI matches. This is the whole point of ADR-0006 — don't "optimize" it to execPath.
+**Search is in-process and has no native module.** It uses `node:sqlite`, which is built into
+Electron's Node. See [ADR-0018](adr/0018-search-uses-nodes-built-in-sqlite.md).
 
 **ESM main + CommonJS preload.** `main.js` is ESM (Electron ≥28 supports it) so it can
 import the ESM `verqury-core`. The preload is `preload.cjs` (CommonJS) — the well-worn,
@@ -164,13 +156,8 @@ the workspace-root `node_modules`, so electron-builder run from `app/` cannot in
 electron version and errors ("Cannot compute electron version…"). The fix is
 `build.electronVersion` set explicitly (it fetches the matching dist by version).
 
-**Native module in the package.** `better-sqlite3` is `asarUnpack`ed and rebuilt for
-Electron's ABI at package time (`npmRebuild: true`). The packaged app runs the search
-CLI under Electron's embedded node (`ELECTRON_RUN_AS_NODE`, `app.isPackaged` →
-`api.configureNode`), so that unpacked binary is the one it loads. See
-[ADR-0008](adr/0008-packaged-search-uses-electron-node.md). **Smoke-test the packaged
-build**, not just `electron .` — the `ELECTRON_RUN_AS_NODE` search path only exercises
-in a real package.
+**Smoke-test the packaged build**, not just `electron .`. The packaged search failure in §21
+never showed up from source.
 
 **Build on a real host.** electron-builder downloads platform binaries (`app-builder-bin`,
 `7zip-bin`) and rebuilds native modules; a restricted sandbox can silently drop those
@@ -799,11 +786,8 @@ makes `createWindow(false)` start the app in the tray without showing a window.
   can't capture what was already there.
 - **`npm install` no longer downloads Electron** (since 42). It is fetched on first run, or with
   `npx install-electron --no`.
-- **Two Node versions are involved.** `@electron/rebuild` 4 needs Node 22.12+, but
-  `better-sqlite3` must be built for the `node` that runs search (Node 20 here). Rebuild only the
-  terminal module, from `app/`: `npx electron-rebuild -f -o node-pty -v 44.13.3`.
-- **`npm test` fails on Node 24** with "Cannot find module …/test": `node --test test/` no longer
-  accepts a directory there. Run it under Node 20.
+- **Rebuild the terminal module for Electron** from `app/`:
+  `npx electron-rebuild -f -o node-pty -v 44.13.3`. `@electron/rebuild` 4 needs Node 22.12+.
 
 ## 20. A dead app-password went unnoticed (2026-12-30)
 
@@ -817,3 +801,16 @@ makes `createWindow(false)` start the app in the tray without showing a window.
   sign in to the mail server (sending nothing) to check the password.
 - **Email runs before its card**, so a slow mail server delays the phone. `makeTransport` now sets
   10 s connection timeouts instead of Nodemailer's two-minute default.
+
+## 21. Search died with a Node upgrade (2026-12-30)
+
+- **Symptom.** Every search in the installed app returned "Results (0)". The same app worked for
+  anyone still on Node 20.
+- **Cause.** The bundled `better-sqlite3` was built for Node 20 and the desktop's `node` had become
+  24, so the search subprocess exited with a `NODE_MODULE_VERSION` error. `runSearch` caught it and
+  returned `[]`, the same value as "no matches".
+- **Fix.** `node:sqlite` in-process ([ADR-0018](adr/0018-search-uses-nodes-built-in-sqlite.md)), and
+  `runSearch` now returns a `problem` for the sidebar to show. The harness types into the real
+  search box, in packaged runs too.
+- **`node:sqlite` differs from `better-sqlite3`.** It has no `.transaction()` or `.pragma()`, and its
+  lock timeout defaults to 0, not 5 s, so a second writer would fail at once without `timeout`.

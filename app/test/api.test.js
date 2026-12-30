@@ -31,13 +31,31 @@ test('changeStage persists to project.md', () => {
   assert.equal(api.getProject(root, 'portal').project.stage, 'build');
 });
 
-test('runSearch returns FTS hits via the node subprocess', () => {
+test('runSearch returns FTS hits', () => {
   const root = tmpRoot();
   createProject(root, { name: 'Findable Thing' });
-  api.refreshIndex(root); // build the index out-of-process
-  const hits = api.runSearch(root, 'Findable');
+  api.refreshIndex(root);
+  const { hits, problem } = api.runSearch(root, 'Findable');
+  assert.equal(problem, null);
   assert.ok(hits.length >= 1);
   assert.equal(hits[0].project, 'findable-thing');
+});
+
+test('runSearch says so when it fails, instead of returning an empty list', () => {
+  const root = tmpRoot();
+  createProject(root, { name: 'Portal' });
+  api.refreshIndex(root);
+  assert.match(api.runSearch(root, '"').problem, /plain words/); // unparseable query
+  for (const f of fs.readdirSync(root)) if (f.startsWith('index.sqlite')) fs.rmSync(path.join(root, f));
+  fs.writeFileSync(path.join(root, 'index.sqlite'), 'not a database, just some text'.repeat(50));
+  assert.match(api.runSearch(root, 'Portal').problem, /isn't working/);
+  fs.rmSync(path.join(root, 'index.sqlite'));
+  fs.mkdirSync(path.join(root, 'index.sqlite')); // a refresh that cannot succeed
+  api.refreshIndex(root);
+  fs.rmdirSync(path.join(root, 'index.sqlite'));
+  assert.match(api.runSearch(root, 'Portal').problem, /out of date/);
+  api.refreshIndex(root); // the cache rebuilds itself
+  assert.deepEqual([api.runSearch(root, 'Portal').hits.length, api.runSearch(root, 'Portal').problem], [1, null]);
 });
 
 test('getStages exposes the stage vocabulary', () => {

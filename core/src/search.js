@@ -3,7 +3,7 @@
 // time. Nothing here is authoritative.
 import fs from 'node:fs';
 import path from 'node:path';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite'; // built into Node, so nothing to compile (ADR-0018)
 import { indexPath, projectsDir, globalGuidanceDir, projectPaths, packetsDir } from './paths.js';
 import { readDoc } from './frontmatter.js';
 
@@ -58,12 +58,24 @@ export function collectDocuments(root) {
 }
 
 function open(root) {
-  const db = new Database(indexPath(root));
-  db.pragma('journal_mode = WAL');
+  // Wait for a concurrent writer (CLI + app share this file) rather than failing at once.
+  const db = new DatabaseSync(indexPath(root), { timeout: 5000 });
+  db.exec('PRAGMA journal_mode = WAL');
   db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS documents USING fts5(
     path UNINDEXED, type UNINDEXED, project UNINDEXED, title, tags, body, mtime UNINDEXED
   );`);
   return db;
+}
+
+function transaction(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    fn();
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 const INSERT_SQL =
@@ -76,10 +88,10 @@ export function rebuildIndex(root) {
   try {
     const insert = db.prepare(INSERT_SQL);
     const docs = collectDocuments(root);
-    db.transaction((rows) => {
+    transaction(db, () => {
       db.exec('DELETE FROM documents;');
-      for (const r of rows) insert.run(r);
-    })(docs);
+      for (const d of docs) insert.run(d);
+    });
     return docs.length;
   } finally {
     db.close();
@@ -99,7 +111,7 @@ export function refreshIndex(root) {
     const insert = db.prepare(INSERT_SQL);
     let changed = 0;
 
-    db.transaction(() => {
+    transaction(db, () => {
       for (const d of docs) {
         if (indexed.get(d.path) === d.mtime) continue;
         if (indexed.has(d.path)) del.run(d.path);
@@ -109,7 +121,7 @@ export function refreshIndex(root) {
       for (const p of indexed.keys()) {
         if (!onDisk.has(p)) { del.run(p); changed++; }
       }
-    })();
+    });
     return changed;
   } finally {
     db.close();

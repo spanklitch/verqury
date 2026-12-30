@@ -1,6 +1,6 @@
 # 0006. Search runs out-of-process; Electron never loads better-sqlite3
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0018](0018-search-uses-nodes-built-in-sqlite.md)
 - **Date:** 2026-07-07
 
 ## Context

@@ -216,8 +216,9 @@ function renderGuidanceList() {
   }
 }
 
-function renderSearchResults(hits) {
+function renderSearchResults({ hits, problem }) {
   listEl.replaceChildren(h('div', { class: 'section-label', text: `Results (${hits.length})` }));
+  if (problem) listEl.append(h('div', { class: 'search-problem', text: problem }));
   for (const hit of hits) {
     const where = hit.project ? `${hit.type} · ${hit.project}` : hit.type;
     listEl.append(
