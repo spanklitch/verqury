@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   were updated too.
 
 ### Fixed
+- **Saving Notifications settings no longer throws away what you typed.** The page had two Save
+  buttons that each saved only their own half, then redrew the page: a new email app-password was
+  discarded by "Save Telegram" while it said "Saved". Either button, or Enter, now saves
+  everything, and switching Here/Away no longer clears the fields.
+- **Email failures are no longer silent.** Saving now checks the email sign-in and shows the
+  result. If an email can't be sent, Verqury shows a desktop notification, keeps the reason in
+  Settings, and says so on the Telegram card.
+- **Text fields have a right-click menu** with Cut, Copy and Paste.
 - **A rejected Telegram connection no longer spins the CPU.** When the relay's connection was
   refused — a bad token, a rate limit, a second copy competing for the same messages — Verqury
   retried as fast as the network allowed, which is how a stale token quietly burned twenty

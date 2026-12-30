@@ -41,6 +41,14 @@ export function parseAskPayload(body) {
 
 const letter = (i) => String.fromCharCode(65 + i);
 
+// The card's line about the companion email. `emailed` is 'sent', 'failed', or false when
+// none was due. A failure must show HERE: email only goes out while the owner is away.
+export function emailLine(emailed, what) {
+  if (emailed === 'sent') return `📧 ${what} emailed.`;
+  if (emailed === 'failed') return `⚠️ ${what} could not be emailed — see it in Verqury.`;
+  return null;
+}
+
 // The readable card: question(s) + option LABELS, so the phone says what is being decided.
 // Descriptions go to email — they never fit here.
 export function askCardText({ code, project, sessionId }, digest, emailed) {
@@ -51,7 +59,8 @@ export function askCardText({ code, project, sessionId }, digest, emailed) {
     q.options.forEach((o, j) => body.push(`   ${letter(j)}) ${o.label}`));
   });
   const foot = [''];
-  if (emailed) foot.push('📧 Full options emailed.');
+  const mail = emailLine(emailed, 'Full options');
+  if (mail) foot.push(mail);
   foot.push('✅ Approve to answer at your desk · ⛔ Deny to cancel.');
   const meta = [project && `📁 ${project}`, sessionId && `#${sessionId}`].filter(Boolean).join('  ');
   if (meta) foot.push(meta);

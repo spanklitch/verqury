@@ -983,7 +983,7 @@ async function refreshNotify() {
   if (state.mode === 'settings') renderSettingsList();
 }
 
-async function showNotifyPanel() {
+async function showNotifyPanel({ checkEmail = false } = {}) {
   state.activeAdapter = null;
   state.settingsView = 'notify';
   state.notify = await window.verqury.getNotify(); // always fresh: token/hook status can change
@@ -993,11 +993,17 @@ async function showNotifyPanel() {
   // Here/Away — the router. Away = pending decisions ping the phone (ADR-0010 → phone).
   const setPresence = async (p) => {
     state.notify = await window.verqury.setPresence(p);
-    showNotifyPanel();
+    showPresence(p); // not a full redraw: that would wipe anything typed below
+    renderSettingsList();
   };
-  const seg = h('div', { class: 'segmented' },
-    h('button', { class: `seg${n.presence === 'here' ? ' on' : ''}`, onclick: () => setPresence('here') }, '🖥 Here'),
-    h('button', { class: `seg${n.presence === 'away' ? ' on away' : ''}`, onclick: () => setPresence('away') }, '📱 Away'));
+  const hereBtn = h('button', { onclick: () => setPresence('here') }, '🖥 Here');
+  const awayBtn = h('button', { onclick: () => setPresence('away') }, '📱 Away');
+  const showPresence = (p) => {
+    hereBtn.className = `seg${p === 'here' ? ' on' : ''}`;
+    awayBtn.className = `seg${p === 'away' ? ' on away' : ''}`;
+  };
+  showPresence(n.presence);
+  const seg = h('div', { class: 'segmented' }, hereBtn, awayBtn);
 
   const enabled = h('input', { type: 'checkbox' });
   enabled.checked = Boolean(n.enabled);
@@ -1009,19 +1015,6 @@ async function showNotifyPanel() {
   const chatIdInput = h('input', { type: 'text', placeholder: 'Telegram chat_id — e.g. 123456789' });
   chatIdInput.value = n.telegram?.chatId ?? '';
   const tokenInput = h('input', { type: 'password', placeholder: n.tokenSet ? '•••••••• (saved — leave blank to keep)' : 'Bot token from @BotFather' });
-
-  const saveTelegram = h('button', { class: 'btn primary', onclick: async () => {
-    try {
-      if (tokenInput.value.trim()) {
-        await window.verqury.setTelegramToken(tokenInput.value.trim());
-        tokenInput.value = '';
-      }
-      await window.verqury.updateNotify({ telegram: { chatId: chatIdInput.value.trim() } });
-      state.notify = await window.verqury.getNotify();
-      toast('Saved');
-      showNotifyPanel();
-    } catch (err) { toast(err.message); }
-  } }, 'Save Telegram');
 
   const statusRow = (ok, on, off) => h('div', { class: 'status-line' },
     h('span', { class: `dot ${ok ? 'ok' : 'off'}` }), h('span', { text: ok ? on : off }));
@@ -1038,21 +1031,37 @@ async function showNotifyPanel() {
   const smtpPort = h('input', { type: 'text', placeholder: '465' });
   smtpPort.value = email.smtpPort ?? '';
   const smtpPass = h('input', { type: 'password', placeholder: n.smtpSet ? '•••••••• (saved — leave blank to keep)' : 'Gmail app-password (16 chars)' });
-  const saveEmail = h('button', { class: 'btn primary', onclick: async () => {
+
+  // Both Save buttons save the WHOLE page. Saving redraws it, so a button that saved only
+  // its own section would silently discard whatever was typed in the other one.
+  const save = async () => {
     try {
-      if (smtpPass.value.trim()) {
-        await window.verqury.setSmtpPassword(smtpPass.value.trim());
-        smtpPass.value = '';
-      }
-      await window.verqury.updateNotify({ email: {
-        to: emailTo.value.trim(), from: emailFrom.value.trim(),
-        smtpHost: smtpHost.value.trim(), smtpPort: smtpPort.value.trim(),
-      } });
-      state.notify = await window.verqury.getNotify();
+      if (tokenInput.value.trim()) await window.verqury.setTelegramToken(tokenInput.value.trim());
+      if (smtpPass.value.trim()) await window.verqury.setSmtpPassword(smtpPass.value.trim());
+      await window.verqury.updateNotify({
+        telegram: { chatId: chatIdInput.value.trim() },
+        email: {
+          to: emailTo.value.trim(), from: emailFrom.value.trim(),
+          smtpHost: smtpHost.value.trim(), smtpPort: smtpPort.value.trim(),
+        },
+      });
       toast('Saved');
-      showNotifyPanel();
+      showNotifyPanel({ checkEmail: true });
     } catch (err) { toast(err.message); }
-  } }, 'Save Email');
+  };
+  const saveButton = () => h('button', { class: 'btn primary', onclick: save }, 'Save');
+  for (const input of [chatIdInput, tokenInput, emailTo, emailFrom, smtpHost, smtpPort, smtpPass]) {
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+  }
+
+  const emailStatusRow = h('div', { class: 'status-line' });
+  const showEmailStatus = (status) => {
+    if (!status) return emailStatusRow.replaceChildren();
+    emailStatusRow.replaceChildren(
+      h('span', { class: `dot ${status.ok ? 'ok' : 'bad'}` }),
+      h('span', { text: status.ok ? 'Email sign-in works' : `Email isn't working. ${status.problem}` }));
+  };
+  showEmailStatus(n.emailStatus);
 
   detailEl.replaceChildren(
     h('div', { class: 'detail-head' }, h('h1', { class: 'detail-title', text: 'Notifications & remote relay' })),
@@ -1064,7 +1073,7 @@ async function showNotifyPanel() {
       h('label', {}, 'chat_id', chatIdInput),
       h('label', {}, 'Bot token', tokenInput),
       h('div', { class: 'field-hint', text: 'Token is saved to ~/.claude/.env (never the repo, never shown back). chat_id is saved to config.json.' }),
-      h('div', { class: 'detail-actions' }, saveTelegram),
+      h('div', { class: 'detail-actions' }, saveButton()),
       statusRow(n.tokenSet, 'Bot token saved to ~/.claude/.env', 'Bot token not set'),
       statusRow(n.hookInstalled, 'Notification hook installed in ~/.claude', 'Notification hook not installed — see hooks/README.md'),
       h('div', { class: 'section-label', text: 'Email — long-form context (optional)' }),
@@ -1074,10 +1083,16 @@ async function showNotifyPanel() {
       h('label', {}, 'SMTP port', smtpPort),
       h('label', {}, 'App-password', smtpPass),
       h('div', { class: 'field-hint', text: 'Gmail: host smtp.gmail.com, port 465, a 16-char App Password (not your login). The app-password is saved to ~/.claude/.env (never the repo, never shown back).' }),
-      h('div', { class: 'detail-actions' }, saveEmail),
+      h('div', { class: 'detail-actions' }, saveButton()),
       statusRow(n.smtpSet, 'App-password saved to ~/.claude/.env', 'App-password not set — email context disabled'),
+      emailStatusRow,
     ),
   );
+
+  if (checkEmail && n.smtpSet && email.from) {
+    emailStatusRow.replaceChildren(h('span', { class: 'dot off' }), h('span', { text: 'Checking email sign-in…' }));
+    showEmailStatus(await window.verqury.checkEmail());
+  }
 }
 
 function showNewProjectForm() {

@@ -66,6 +66,7 @@ contextBridge.exposeInMainWorld('verqury', {
   updateNotify: (patch) => ipcRenderer.invoke('notify:update', patch),
   setTelegramToken: (token) => ipcRenderer.invoke('notify:setToken', token),
   setSmtpPassword: (password) => ipcRenderer.invoke('notify:setSmtp', password),
+  checkEmail: () => ipcRenderer.invoke('notify:checkEmail'),
   onNotifyChanged: (cb) => ipcRenderer.on('notify:changed', () => cb()),
 
   listApprovals: (filters) => ipcRenderer.invoke('approvals:list', filters),

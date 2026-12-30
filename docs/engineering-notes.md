@@ -804,3 +804,16 @@ makes `createWindow(false)` start the app in the tray without showing a window.
   terminal module, from `app/`: `npx electron-rebuild -f -o node-pty -v 44.13.3`.
 - **`npm test` fails on Node 24** with "Cannot find module …/test": `node --test test/` no longer
   accepts a directory there. Run it under Node 20.
+
+## 20. A dead app-password went unnoticed (2026-12-30)
+
+- **Symptom.** Google rejected the saved app-password (`EAUTH` 535) and nothing anywhere said so.
+  Replacing it in Settings then appeared to work, but the old one stayed in `.env`.
+- **Two causes.** `maybeEmailQuestion` and `maybeEmailAsk` caught every send error and returned
+  `false`, the same value as "no email was due". And each Save button on the Notifications page
+  saved its own section, then redrew the whole page, discarding text typed in the other one.
+- **Fix.** Sends return `'sent'`, `'failed'` or `false`, and a failure shows on the Telegram card,
+  as a desktop notification and in Settings. Both Save buttons and Enter save the whole page, then
+  sign in to the mail server (sending nothing) to check the password.
+- **Email runs before its card**, so a slow mail server delays the phone. `makeTransport` now sets
+  10 s connection timeouts instead of Nodemailer's two-minute default.

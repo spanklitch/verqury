@@ -325,6 +325,7 @@ body {
 .status-line { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); }
 .status-line .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .status-line .dot.ok { background: #36b37e; }
+.status-line .dot.bad { background: #e5484d; }
 .status-line .dot.off { background: color-mix(in srgb, var(--ink-soft) 45%, transparent); }
 
 /* Toast */

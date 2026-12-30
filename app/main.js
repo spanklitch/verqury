@@ -74,8 +74,8 @@ import * as api from './src/api.js';
 import { watchDataRoot } from './src/watcher.js';
 import { createOtelReceiver } from './src/otel-receiver.js';
 import * as telegram from './src/telegram.js';
-import { makeTransport, sendContextEmail } from './src/mailer.js';
-import { parseAskPayload, askCardText, askEmailBody } from './src/ask-card.js';
+import { makeTransport, sendContextEmail, describeEmailError } from './src/mailer.js';
+import { parseAskPayload, askCardText, askEmailBody, emailLine } from './src/ask-card.js';
 
 // Track text WE put on the clipboard, so clipboard-watch doesn't re-capture it.
 let selfWrite = '';
@@ -174,6 +174,15 @@ function createWindow(show = true) {
   // "Where we left off": nudge the renderer to refresh resume reminders each time
   // the window is brought to the foreground (tray-show or first open).
   win.on('show', () => { if (win && !win.isDestroyed()) win.webContents.send('app:shown'); });
+  // Electron has no right-click menu of its own, so text fields had no visible Paste.
+  win.webContents.on('context-menu', (_e, { isEditable, editFlags }) => {
+    if (!isEditable) return;
+    Menu.buildFromTemplate([
+      { role: 'cut', enabled: editFlags.canCut },
+      { role: 'copy', enabled: editFlags.canCopy },
+      { role: 'paste', enabled: editFlags.canPaste },
+    ]).popup({ window: win });
+  });
   return win;
 }
 
@@ -290,6 +299,7 @@ function setupIpc() {
   });
   ipcMain.handle('notify:setToken', (_e, token) => { const r = api.setTelegramToken(token); syncRelay(); return r; });
   ipcMain.handle('notify:setSmtp', (_e, password) => { const r = api.setSmtpPassword(password); return { ...notifyState(), ...r }; });
+  ipcMain.handle('notify:checkEmail', () => checkEmail());
 
   // Decision inbox (ADR-0011): permission verdict (Phase B) + question answer (Phase C),
   // the same core paths a phone tap/reply drives.
@@ -332,7 +342,7 @@ function notifyHookInstalled() {
 
 // Enriched notify state for the renderer: core config + secret/hook status.
 function notifyState() {
-  return { ...api.getNotifyConfig(root), hookInstalled: notifyHookInstalled() };
+  return { ...api.getNotifyConfig(root), hookInstalled: notifyHookInstalled(), emailStatus };
 }
 
 // ---- Remote decision relay — Phase B: the interactive approve-by-tap gate (ADR-0011) ----
@@ -597,7 +607,8 @@ function cardText(a) {
 function questionCardText(a, emailed) {
   const lines = [`💬 Question #${short(a.id)}`, a.summary || 'A decision is needed'];
   lines.push(a.options?.length ? 'Tap an option or reply with your answer.' : 'Reply to this message with your answer.');
-  if (emailed) lines.push('📧 Full context emailed.');
+  const mail = emailLine(emailed, 'Full context');
+  if (mail) lines.push(mail);
   const meta = [a.project && `📁 ${a.project}`, a.sessionId && `#${a.sessionId}`].filter(Boolean).join('  ');
   if (meta) lines.push(meta);
   return lines.join('\n');
@@ -617,22 +628,7 @@ async function maybeEmailAsk(a, digest, notify) {
   if (a.emailedAt) return false;
   const body = askEmailBody(digest);
   if (body.length < EMAIL_BODY_THRESHOLD) return false; // only escalate what a card can't carry
-  const email = notify.email || {};
-  const password = api.readSmtpPassword();
-  if (!password || !email.from) return false; // not configured → skip; the card still sends
-  try {
-    const transport = makeTransport(email, password);
-    await sendContextEmail(transport, email, {
-      code: short(a.id),
-      summary: digest[0]?.question || a.summary || 'question',
-      body,
-      project: a.project,
-    });
-    api.markQuestionEmailed(root, a.id);
-    return true;
-  } catch {
-    return false; // best-effort; the card is the authority
-  }
+  return sendEmail(a, notify, { summary: digest[0]?.question || a.summary || 'question', body });
 }
 
 // preview is body.slice(0,140); a full 140 means the body was long enough to email.
@@ -641,23 +637,51 @@ const EMAIL_BODY_THRESHOLD = 140;
 // Escalating context email (ADR-0011 Phase C): for a long or needs-context question,
 // email the full body ONCE (guarded by emailedAt), then let the card note it. Powerless
 // and best-effort — the Telegram card is the authority; a missing/failed email never
-// blocks the question. Returns whether an email was sent (so the card can say so).
+// blocks the question. Returns the outcome (so the card can say so).
 async function maybeEmailQuestion(a, notify) {
   if (a.kind !== 'question' || a.emailedAt) return false;
   const wants = a.needsContext || (a.preview && a.preview.length >= EMAIL_BODY_THRESHOLD);
   if (!wants) return false;
-  const email = notify.email || {};
+  return sendEmail(a, notify, { summary: a.summary || 'question', body: api.getApprovalById(root, a.id)?.body || '' });
+}
+
+// The outcome of the last email send or sign-in check, shown in Settings. A rejected
+// app-password used to be swallowed here, so email could be dead for months unnoticed.
+let emailStatus = null; // null = not tried yet | { ok, problem }
+
+// Returns 'sent', 'failed', or false when email isn't configured.
+async function sendEmail(a, notifyConfig, { summary, body }) {
+  const email = notifyConfig.email || {};
   const password = api.readSmtpPassword();
-  if (!password || !email.from) return false; // not configured → skip email, card still sends
+  if (!password || !email.from) return false; // not configured → skip; the card still sends
   try {
-    const full = api.getApprovalById(root, a.id);
-    const transport = makeTransport(email, password);
-    await sendContextEmail(transport, email, { code: short(a.id), summary: a.summary || 'question', body: full?.body || '', project: a.project });
-    api.markQuestionEmailed(root, a.id);
-    return true;
-  } catch {
-    return false; // email is best-effort; the tap/reply channel is unaffected
+    await sendContextEmail(makeTransport(email, password), email, { code: short(a.id), summary, body, project: a.project });
+  } catch (err) {
+    emailStatus = { ok: false, problem: describeEmailError(err) };
+    notify(`Email not sent. ${emailStatus.problem}`);
+    return 'failed'; // the card is the authority; it still sends, and says so
   }
+  emailStatus = { ok: true, problem: null };
+  try {
+    api.markQuestionEmailed(root, a.id);
+  } catch {
+    /* the record was answered or removed meanwhile */
+  }
+  return 'sent';
+}
+
+// Sign in without sending anything, so a bad app-password shows up when it is saved.
+async function checkEmail() {
+  const { email = {} } = api.getNotifyConfig(root);
+  const password = api.readSmtpPassword();
+  if (!password || !email.from) return (emailStatus = null);
+  try {
+    await makeTransport(email, password).verify();
+    emailStatus = { ok: true, problem: null };
+  } catch (err) {
+    emailStatus = { ok: false, problem: describeEmailError(err) };
+  }
+  return emailStatus;
 }
 
 function notify(body) {
