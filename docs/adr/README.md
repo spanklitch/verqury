@@ -17,9 +17,9 @@ New records start from [`0000-template.md`](0000-template.md) and take the next 
 | [0003](0003-electron-for-desktop-shell.md) | Electron for the desktop shell | Accepted |
 | [0004](0004-adapters-are-launch-handoff-config.md) | Adapters are launch/handoff config, not API integrations | Accepted |
 | [0005](0005-vanilla-frontend.md) | Vanilla-leaning frontend, no framework | Accepted |
-| [0006](0006-search-runs-out-of-process.md) | Search runs out-of-process; Electron never loads better-sqlite3 | Accepted |
+| [0006](0006-search-runs-out-of-process.md) | Search runs out-of-process; Electron never loads better-sqlite3 | Superseded by 0018 |
 | [0007](0007-packets-are-global-templates.md) | Packets are global reusable templates, not per-project files | Accepted |
-| [0008](0008-packaged-search-uses-electron-node.md) | Packaged search runs the CLI under Electron's embedded node | Accepted |
+| [0008](0008-packaged-search-uses-electron-node.md) | Packaged search runs the CLI under Electron's embedded node | Superseded by 0018 |
 | [0009](0009-embedded-terminal.md) | Embed a terminal — Verqury becomes an agent workbench | Accepted |
 | [0010](0010-multi-session-terminal.md) | Multi-session terminal — tabs, one per project/build | Accepted |
 | [0011](0011-remote-decision-relay.md) | Remote decision relay — approve builds from the phone via Here/Away + hooks | Accepted |
@@ -29,3 +29,4 @@ New records start from [`0000-template.md`](0000-template.md) and take the next 
 | [0015](0015-one-app-per-data-root.md) | One app per data root, and runtime state belongs to the instance that wrote it | Accepted |
 | [0016](0016-closing-the-window-quits.md) | Closing the window quits (reverses tray residency) | Accepted |
 | [0017](0017-a-card-that-cannot-be-sent-parks-at-the-desk.md) | A card that cannot be sent parks at the desk immediately | Accepted |
+| [0018](0018-search-uses-nodes-built-in-sqlite.md) | Search uses Node's built-in SQLite, in-process | Accepted |

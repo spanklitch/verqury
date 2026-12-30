@@ -127,10 +127,6 @@ const dir = path.dirname(fileURLToPath(import.meta.url));
 const iconPath = path.join(dir, 'renderer', 'assets', 'icon.png');
 const root = api.ensureRoot(api.getRoot());
 
-// Search runs the CLI under the system `node` (ADR-0008). The packaged app ships
-// unpacked (asar:false) with the system-ABI better-sqlite3, and `node` — the same
-// one that built it — loads it. `$VERQURY_NODE` can override the binary.
-
 const startHidden = process.argv.includes('--hidden'); // autostart-to-tray
 
 // ---- One app per data root ----
@@ -1289,6 +1285,20 @@ async function runVerify(outDir) {
       result.telemetryStops = otelReceiver === null;
     }
 
+    // (18b) Search through the real search box. It must work in a PACKAGED run too, which is
+    // where a native-module mismatch once broke it without a trace (ADR-0018).
+    const typeSearch = async (q) => {
+      await dom(`{ const s = document.querySelector('#search'); s.value = ${JSON.stringify(q)}; s.dispatchEvent(new Event('input')); }`);
+      await wait(500);
+      return dom("document.querySelector('#list').textContent");
+    };
+    const firstProject = api.getProjects(root)[0];
+    api.refreshIndex(root);
+    result.searchFindsProject = (await typeSearch(firstProject.name)).includes(firstProject.name)
+      && await dom("document.querySelectorAll('.result-card').length > 0");
+    result.searchExplainsFailure = (await typeSearch('"')).includes("couldn't read that");
+    await typeSearch('');
+
     // (19) One app per data root. The lock is what stops a second launch becoming a
     // second resident app — the state in which Quit ends only the instance whose tray
     // icon you clicked, and two Telegram consumers race for the same tap.
@@ -1367,6 +1377,7 @@ app.whenReady().then(() => {
   setupIpc();
   createWindow(!startHidden); // autostart launches hidden into the tray
   setupWatcher();
+  api.refreshIndex(root); // catch up on files changed while the app was closed
   setupTray();
   setupHotkey();
   // Liveness for the PermissionRequest gate: without a fresh beat the hook stops

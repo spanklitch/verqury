@@ -1,6 +1,6 @@
 # 0008. Packaged search runs the CLI under Electron's embedded node
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0018](0018-search-uses-nodes-built-in-sqlite.md)
 - **Date:** 2026-07-07
 
 ## Context

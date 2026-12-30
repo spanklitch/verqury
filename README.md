@@ -6,7 +6,7 @@ browsers you already use — it organizes the process around them: durable proje
 memory, reusable guidance, captured artifacts, session bootstrapping, and task
 routing, from first concept through build, release, and marketing.
 
-- **Platform:** Linux x64 (X11) desktop — Node 20 + Electron shell, plain-JS renderer
+- **Platform:** Linux x64 (X11) desktop — Node 22.16+ and an Electron shell, plain-JS renderer
 - **Status:** **v0.7.0** (2026-08-14) — a **close button that actually closes** ([ADR-0016](docs/adr/0016-closing-the-window-quits.md)), and a relay that fails fast in seconds instead of stalling nine minutes — whether the app isn't running or the phone card can't be sent ([ADR-0017](docs/adr/0017-a-card-that-cannot-be-sent-parks-at-the-desk.md)). On the **build-time meter** with lines of code and real cost ([ADR-0013](docs/adr/0013-session-metrics-harvested-from-transcripts.md), [ADR-0014](docs/adr/0014-lines-of-code-and-cost-via-a-local-otlp-receiver.md)), the complete **remote decision relay** (approve by tap; long context by email), color-coded terminal tabs, and the v0.3.0 multi-tab terminal workbench. Packages as an AppImage + `.deb`. See [CHANGELOG](CHANGELOG.md).
 - **Publisher:** [FlawedWorks](https://flawedworks.com)
 
@@ -96,10 +96,9 @@ npm run dist -w app   # AppImage + .deb into app/dist/
 npm run pack -w app   # unpacked dir (faster, for smoke-testing)
 ```
 
-electron-builder rebuilds `better-sqlite3` for Electron's ABI at package time and
-unpacks it from the asar; the packaged app runs the search CLI under Electron's own
-embedded node ([ADR-0008](docs/adr/0008-packaged-search-uses-electron-node.md)), so no
-system `node` is required at runtime. Because electron/electron-builder are hoisted in
+Search uses the SQLite built into Electron's own Node
+([ADR-0018](docs/adr/0018-search-uses-nodes-built-in-sqlite.md)), so the installed app needs
+no system `node` for it. Because electron/electron-builder are hoisted in
 the workspace, `electronVersion` is pinned in the build config. Run packaging on a
 real Linux host (electron-builder fetches platform binaries a sandbox may block).
 

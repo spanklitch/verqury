@@ -3,6 +3,9 @@
   "version": "0.7.0",
   "description": "Verqury core — file-first data layer, search index, and CLI",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.16"
+  },
   "type": "module",
   "main": "src/index.js",
   "exports": {
@@ -16,10 +19,9 @@
     "verqury": "src/cli.js"
   },
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "better-sqlite3": "^12.11.1",
     "gray-matter": "^4.0.3"
   }
 }
