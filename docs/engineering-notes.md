@@ -814,3 +814,16 @@ makes `createWindow(false)` start the app in the tray without showing a window.
   search box, in packaged runs too.
 - **`node:sqlite` differs from `better-sqlite3`.** It has no `.transaction()` or `.pragma()`, and its
   lock timeout defaults to 0, not 5 s, so a second writer would fail at once without `timeout`.
+
+## 22. The `.deb` installed but wouldn't open (2026-12-30)
+
+- **Symptom.** On a minimal Ubuntu or Debian, `apt install` succeeded and Verqury then died with
+  `error while loading shared libraries: libasound.so.2` (on 22.04, `libgbm.so.1` as well).
+- **Cause.** electron-builder's default `.deb` dependency list omits both. Ubuntu and Xubuntu
+  desktops already have them, so it never showed on a developer's machine.
+- **Fix.** `build.deb.depends` in `app/package.json`. Setting it **replaces** the defaults, so the
+  list repeats them; compare it with `getDefaultDepends` in electron-builder when upgrading.
+  `libasound2t64` comes first because 24.04 renamed the package.
+- **Check a release on a clean system**, before adding anything else to it:
+  `ldd /opt/Verqury/verqury-app | grep 'not found'` must print nothing. Launch it without
+  `--no-sandbox`, as the menu entry does; Ubuntu 24.04 restricts sandboxes and needs a VM to test.

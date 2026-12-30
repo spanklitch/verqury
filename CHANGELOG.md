@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-30
+
+### Fixed
+- **The `.deb` now installs everything Verqury needs to open.** It never asked for two system
+  libraries, for sound and graphics. Ubuntu and Xubuntu desktops include both, but on a minimal
+  system Verqury installed without complaint and then wouldn't start.
+
 ## [0.8.0] - 2026-12-30
 
 ### Security
@@ -406,7 +413,8 @@ and a config-driven adapter registry.
 - Renamed product Velora → **Verqury** (prior name in use by another company);
   applies to package names, CLI command, data root, and all docs.
 
-[Unreleased]: https://github.com/spanklitch/verqury/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/spanklitch/verqury/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/spanklitch/verqury/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/spanklitch/verqury/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/spanklitch/verqury/compare/v0.6.6...v0.7.0
 [0.6.6]: https://github.com/spanklitch/verqury/compare/v0.6.5...v0.6.6

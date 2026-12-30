@@ -1,6 +1,6 @@
 {
   "name": "verqury-app",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "Verqury Electron shell — workflow layer over AI-assisted product development",
   "license": "MIT",
@@ -52,6 +52,21 @@
       "icon": "renderer/assets/icon.png",
       "maintainer": "FlawedWorks <hello@flawedworks.com>",
       "synopsis": "Layer, not IDE — a workflow companion for AI-assisted product development."
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "libasound2t64 | libasound2",
+        "libgbm1"
+      ]
     }
   }
 }
