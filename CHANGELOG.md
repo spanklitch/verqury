@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+
 ### Security
 - **Updated the components Verqury ships with.** Electron moves from 41 to 44 and Nodemailer from
   9 to 10, clearing every known advisory in the packages that ship with the app. The build tools
@@ -404,7 +406,8 @@ and a config-driven adapter registry.
 - Renamed product Velora → **Verqury** (prior name in use by another company);
   applies to package names, CLI command, data root, and all docs.
 
-[Unreleased]: https://github.com/spanklitch/verqury/compare/v0.6.6...HEAD
+[Unreleased]: https://github.com/spanklitch/verqury/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/spanklitch/verqury/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/spanklitch/verqury/compare/v0.6.6...v0.7.0
 [0.6.6]: https://github.com/spanklitch/verqury/compare/v0.6.5...v0.6.6
 [0.6.5]: https://github.com/spanklitch/verqury/compare/v0.6.4...v0.6.5
