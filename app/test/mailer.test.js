@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeTransport, sendContextEmail } from '../src/mailer.js';
+import { makeTransport, sendContextEmail, describeEmailError } from '../src/mailer.js';
 
 // The context email is a POWERLESS read channel (ADR-0011 Phase C): it carries the full
 // question body so the owner can read it on the phone, but never an actionable link and
@@ -41,4 +41,14 @@ test('makeTransport uses implicit TLS on 465 and STARTTLS on 587', () => {
   const t587 = makeTransport({ from: 'me@example.com', smtpHost: 'smtp.gmail.com', smtpPort: '587' }, 'pw');
   assert.equal(t587.options.port, 587);
   assert.equal(t587.options.secure, false);
+});
+
+test('describeEmailError tells a bad sign-in from a connection problem, without server text', () => {
+  const auth = describeEmailError({ code: 'EAUTH', message: '535 raw-server-text me@example.com' });
+  assert.match(auth, /app-password/);
+  assert.doesNotMatch(auth, /raw-server-text|example\.com/);
+  for (const code of ['ETIMEDOUT', 'ESOCKET', 'EDNS', 'ECONNECTION']) {
+    assert.match(describeEmailError({ code }), /connect/);
+  }
+  assert.match(describeEmailError(new Error('boom')), /unknown error/);
 });

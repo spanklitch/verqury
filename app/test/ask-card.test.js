@@ -63,7 +63,8 @@ test('the card states that answering happens at the desk (the gate is allow/deny
 
 test('the card notes an emailed long form only when one was sent', () => {
   const digest = parseAskPayload(PAYLOAD);
-  assert.match(askCardText(meta, digest, true), /Full options emailed/);
+  assert.match(askCardText(meta, digest, 'sent'), /Full options emailed/);
+  assert.match(askCardText(meta, digest, 'failed'), /could not be emailed/);
   assert.ok(!askCardText(meta, digest, false).includes('emailed'));
 });
 

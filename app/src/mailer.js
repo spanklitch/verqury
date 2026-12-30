@@ -16,7 +16,22 @@ export function makeTransport(cfg, password) {
     port,
     secure: port === 465,
     auth: { user: cfg.from, pass: password },
+    // Nodemailer waits up to 2 min by default, and the phone card waits on the email.
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 20000,
   });
+}
+
+// Say what went wrong in words the owner can act on. Built from the error CODE only:
+// raw server text never reaches the UI or the phone.
+export function describeEmailError(err) {
+  const code = err?.code;
+  if (code === 'EAUTH') return 'The mail server rejected the sign-in. Check the From address and app-password.';
+  if (['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'ETLS'].includes(code)) {
+    return "Couldn't connect to the mail server. Check your internet connection, SMTP host and port.";
+  }
+  return `The mail server refused the message (${code || 'unknown error'}).`;
 }
 
 // Send the context email for a question. `transport` need only expose sendMail() — the
