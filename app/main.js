@@ -81,13 +81,13 @@ import { parseAskPayload, askCardText, askEmailBody } from './src/ask-card.js';
 let selfWrite = '';
 function writeClip(text) {
   selfWrite = String(text ?? '');
-  clipboard.writeText(selfWrite);
+  return clipboard.writeText(selfWrite); // a Promise since Electron 44
 }
 
 // Launch an adapter for a project. `target: 'terminal'` runs the command in the
 // embedded terminal at the repo; otherwise it spawns detached externally (ADR-0004).
 // Either way the handoff packet is copied to the clipboard.
-function launchAdapter(adapterSlug, projectSlug) {
+async function launchAdapter(adapterSlug, projectSlug) {
   const adapter = api.getOneAdapter(root, adapterSlug);
   if (!adapter) throw new Error(`No such adapter: ${adapterSlug}`);
   const { project } = api.getProject(root, projectSlug);
@@ -95,7 +95,7 @@ function launchAdapter(adapterSlug, projectSlug) {
   let copiedPacket = false;
   if (adapter.packet) {
     try {
-      writeClip(api.renderPacket(root, adapter.packet, projectSlug).text);
+      await writeClip(api.renderPacket(root, adapter.packet, projectSlug).text);
       copiedPacket = true;
     } catch {
       // packet may have been deleted; launch anyway
@@ -258,9 +258,9 @@ function setupIpc() {
   ipcMain.handle('task:add', (_e, projectSlug, payload) => api.createTask(root, projectSlug, payload));
   ipcMain.handle('task:update', (_e, projectSlug, id, patch) => api.updateTask(root, projectSlug, id, patch));
   ipcMain.handle('task:delete', (_e, projectSlug, id) => api.deleteTask(root, projectSlug, id));
-  ipcMain.handle('task:handoff', (_e, projectSlug, id) => {
+  ipcMain.handle('task:handoff', async (_e, projectSlug, id) => {
     const { payload } = api.renderHandoff(root, projectSlug, id);
-    writeClip(payload);
+    await writeClip(payload);
     api.updateTask(root, projectSlug, id, { status: 'handed-off' });
     return { payload };
   });
@@ -312,7 +312,7 @@ function setupIpc() {
   ipcMain.handle('terminal:notify', (_e, label) => {
     if (win && !win.isDestroyed() && !win.isFocused()) notify(`${label} is waiting for you`);
   });
-  ipcMain.handle('clipboard:watch', (_e, on) => { setClipboardWatch(Boolean(on)); return clipboardWatch; });
+  ipcMain.handle('clipboard:watch', async (_e, on) => { await setClipboardWatch(Boolean(on)); return clipboardWatch; });
   ipcMain.handle('clipboard:watching', () => clipboardWatch);
 }
 
@@ -681,8 +681,9 @@ function finishCapture(outcome) {
 }
 
 // Capture from the clipboard (global hotkey / UI button).
-function captureFromClipboard() {
-  return finishCapture(api.captureClipboard(root, () => clipboard.readText()));
+async function captureFromClipboard() {
+  const text = await clipboard.readText();
+  return finishCapture(api.captureClipboard(root, () => text));
 }
 
 // Capture dragged-and-dropped text (drop onto the window).
@@ -701,16 +702,17 @@ function captureTextQuiet(text) {
   api.refreshIndex(root);
   if (win && !win.isDestroyed()) win.webContents.send('data:changed');
 }
-function pollClipboard() {
+async function pollClipboard() {
   if (!clipboardWatch) return;
-  const cur = clipboard.readText();
-  if (cur === watchSeen) return;
+  const cur = await clipboard.readText();
+  if (!clipboardWatch || cur === watchSeen) return; // may have been switched off mid-read
   watchSeen = cur;
   if (cur.trim() && cur !== selfWrite) captureTextQuiet(cur);
 }
-function setClipboardWatch(on) {
+async function setClipboardWatch(on) {
+  // Read BEFORE switching on, so a poll can't capture whatever's already on the clipboard.
+  if (on) watchSeen = await clipboard.readText();
   clipboardWatch = on;
-  watchSeen = clipboard.readText(); // don't capture whatever's already on the clipboard
 }
 
 function setupHotkey() {
@@ -857,8 +859,8 @@ async function runVerify(outDir) {
     result.hotkeyRegistered = globalShortcut.isRegistered('Control+Alt+C');
     api.setActive(root, slug);
     const captured = 'git rebase -i HEAD~3 # captured by harness';
-    clipboard.writeText(captured);
-    captureFromClipboard(); // same path the hotkey invokes
+    await clipboard.writeText(captured);
+    await captureFromClipboard(); // same path the hotkey invokes
     await wait(300);
     const arts = api.getArtifacts(root, { project: slug });
     result.captureFiledArtifact = arts.length === 1 && fs.existsSync(arts[0].path);
@@ -878,7 +880,7 @@ async function runVerify(outDir) {
     result.packetFileWritten = fs.existsSync(target) && /Security Baseline/.test(fs.readFileSync(target, 'utf8'));
     await dom(`(async () => { const r = await window.verqury.renderPacket('terminal-build', ${JSON.stringify(slug)}, {}); await window.verqury.copyToClipboard(r.text); })()`);
     await wait(150);
-    result.packetClipboard = clipboard.readText() === rp.text;
+    result.packetClipboard = (await clipboard.readText()) === rp.text;
     // Bootstrap panel in the UI shows a live preview.
     await dom("document.querySelector('.tab[data-mode=projects]').click()");
     await wait(150);
@@ -895,10 +897,10 @@ async function runVerify(outDir) {
     const task = api.createTask(root, slug, { title: 'Fetch pricing', route: 'browser-agent', surface: 'browser-agent', body: 'Look up competitor pricing.' });
     await dom(`window.verqury.handoffTask(${JSON.stringify(slug)}, ${JSON.stringify(task.id)})`);
     await wait(200);
-    result.taskHandoffClipboard = /Look up competitor pricing/.test(clipboard.readText());
+    result.taskHandoffClipboard = /Look up competitor pricing/.test(await clipboard.readText());
     result.taskHandedOff = api.getTask(root, slug, task.id).status === 'handed-off';
-    clipboard.writeText('Report: pricing is $9-19/mo.');
-    const rep = captureFromClipboard(); // fake report via the hotkey path
+    await clipboard.writeText('Report: pricing is $9-19/mo.');
+    const rep = await captureFromClipboard(); // fake report via the hotkey path
     await dom(`window.verqury.attachReport(${JSON.stringify(slug)}, ${JSON.stringify(task.id)}, ${JSON.stringify(rep.artifact.id)})`);
     await wait(200);
     const closed = api.getTask(root, slug, task.id);
@@ -948,11 +950,11 @@ async function runVerify(outDir) {
     })()`);
     await wait(350);
     result.adapterCards = await dom("document.querySelectorAll('#list .adapter-card').length"); // 4 starters + harness
-    clipboard.writeText('none');
+    await clipboard.writeText('none');
     await dom(`window.verqury.launchAdapter('harness', ${JSON.stringify(slug)})`);
     await wait(500);
     result.adapterLaunched = fs.existsSync(sentinel);
-    result.adapterHandoffCopied = /build context/.test(clipboard.readText());
+    result.adapterHandoffCopied = /build context/.test(await clipboard.readText());
 
     // (11) remote decision relay — Phase A (ADR-0011). Placed BEFORE the terminal
     // block so it never depends on node-pty. Prove the UI writes presence to
